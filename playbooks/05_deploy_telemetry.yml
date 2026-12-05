@@ -1,0 +1,22 @@
+# playbooks/05_deploy_telemetry.yml
+# Purpose: Deploys gNMI + TerminAttr telemetry configuration to all FABRIC devices.
+#
+# Wymagania przed uruchomieniem:
+#   1. Uruchom 01 + 02 build, aby wygenerować nowe konfiguracje z gNMI/TerminAttr.
+#   2. Sprawdź diff: git diff build/configs/
+#   3. Uruchom ten playbook dopiero po akceptacji diffu.
+#
+# Uruchomienie:
+#   ansible-playbook playbooks/05_deploy_telemetry.yml -i inventory/inventory.yml
+#
+# Ten playbook deployuje PEŁNĄ konfigurację AVD (config-replace),
+# co jest standardowym trybem pracy — zmiana telemetrii = dodanie 2 bloków do configu.
+---
+- name: Deploy telemetry configuration (gNMI + TerminAttr) to fabric devices
+  hosts: FABRIC
+  gather_facts: false
+
+  tasks:
+    - name: Deploy configs to devices with eos_config_deploy_eapi
+      ansible.builtin.import_role:
+        name: arista.avd.eos_config_deploy_eapi

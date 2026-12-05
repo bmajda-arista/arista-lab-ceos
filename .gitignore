@@ -1,2 +1,4 @@
 *.log
 clab-*
+telemetry/.env
+telemetry/output/*.out

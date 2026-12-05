@@ -17,3 +17,33 @@ aaa_settings:
       privilege: 15
       role: network-admin
       sha512_password: "$6$gXhGjhvsAFismEVc$rWdztatFHtEAxaHkdefoOWMjkSMTvWGI4TRm3vcG/n91uIeIzA931GPGWrqUabZUNAmt8hGvsMUzI6K9uCWBT1"
+
+# ---------------------------------------------------------------------------
+# Telemetria — gNMI (natywny EOS) + TerminAttr
+# Cel: Telegraf łączy się do management api gnmi na port 6030 w VRF MGMT.
+# TerminAttr skonfigurowany jako daemon (docelowo do CloudVision — w lab placeholder).
+# ---------------------------------------------------------------------------
+
+# Natywny serwer gNMI EOS — transport gRPC w VRF MGMT, port 6030
+# AVD 5.0+: używamy transport.grpc zamiast usuniętego enable_vrfs
+management_api_gnmi:
+  provider: eos-native
+  transport:
+    grpc:
+      - name: MGMT
+        vrf: MGMT
+        port: 6030
+
+# TerminAttr — agent streamingu EOS (w pracy dyplomowej: ognivo EOS->Telegraf)
+# cvaddrs: placeholder 127.0.0.1:9910 (brak CV w labulab — TerminAttr działa,
+#          próby połączenia do CV kończą się błędem, ale daemon startuje poprawnie)
+daemon_terminattr:
+  cvaddrs:
+    - 127.0.0.1:9910
+  cvauth:
+    method: token
+    token_file: /tmp/cv-onboarding-token
+  cvvrf: MGMT
+  smashexcludes: ale,flexCounter,hardware,kni,pulse,strata
+  ingestexclude: /Sysdb/cell/1/agent,/Sysdb/cell/2/agent
+  disable_aaa: true

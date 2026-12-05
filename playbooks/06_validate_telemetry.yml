@@ -1,0 +1,93 @@
+# playbooks/06_validate_telemetry.yml
+# Purpose: Validates gNMI API on all FABRIC devices and checks Telegraf subscriptions.
+#
+# Sprawdza:
+#   1. Czy management api gnmi odpowiada (port 6030, VRF MGMT)
+#   2. Czy daemon TerminAttr jest uruchomiony
+#   3. Czy kontener telegraf-collector działa
+#   4. Czy w output/metrics.out pojawiają się próbki
+#
+# Uruchomienie:
+#   ansible-playbook playbooks/06_validate_telemetry.yml -i inventory/inventory.yml
+---
+- name: Validate gNMI and TerminAttr on fabric devices
+  hosts: FABRIC
+  gather_facts: false
+
+  tasks:
+    - name: Sprawdź stan management api gnmi
+      arista.eos.eos_command:
+        commands:
+          - show management api gnmi
+      register: gnmi_status
+
+    - name: Wyświetl status gNMI
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} gNMI: {{ gnmi_status.stdout[0] | regex_search('Enabled.*') }}"
+
+    - name: Sprawdź czy transport MGMT jest aktywny
+      ansible.builtin.assert:
+        that:
+          - "'MGMT' in gnmi_status.stdout[0]"
+        fail_msg: "BŁĄD: {{ inventory_hostname }} — brak aktywnego transportu MGMT w management api gnmi"
+        success_msg: "OK: {{ inventory_hostname }} — transport MGMT aktywny"
+
+    - name: Sprawdź stan daemona TerminAttr
+      arista.eos.eos_command:
+        commands:
+          - show daemon TerminAttr
+      register: terminattr_status
+      ignore_errors: true
+
+    - name: Wyświetl status TerminAttr
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} TerminAttr: {{ terminattr_status.stdout[0] | default('brak danych') | truncate(120) }}"
+
+- name: Validate Telegraf collector on local host
+  hosts: localhost
+  gather_facts: false
+
+  tasks:
+    - name: Sprawdź czy kontener telegraf-collector działa
+      ansible.builtin.command:
+        cmd: docker inspect --format='{{ "{{" }}.State.Status{{ "}}" }}' telegraf-collector
+      register: telegraf_container
+      changed_when: false
+      failed_when: false
+
+    - name: Status kontenera Telegraf
+      ansible.builtin.debug:
+        msg: "Telegraf container status: {{ telegraf_container.stdout | default('nie znaleziono') }}"
+
+    - name: Sprawdź czy plik metryki istnieje i ma dane
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/../telemetry/output/metrics.out"
+      register: metrics_file
+
+    - name: Wyświetl rozmiar pliku metryki
+      ansible.builtin.debug:
+        msg: "metrics.out: {{ 'istnieje, ' + (metrics_file.stat.size | string) + ' bajtów' if metrics_file.stat.exists else 'nie istnieje (uruchom Telegraf)' }}"
+
+    - name: Pokaż ostatnie próbki interfejsów
+      ansible.builtin.shell:
+        cmd: "grep interface_counters {{ playbook_dir }}/../telemetry/output/metrics.out | tail -3"
+      register: sample_interfaces
+      changed_when: false
+      failed_when: false
+      when: metrics_file.stat.exists and metrics_file.stat.size > 0
+
+    - name: Próbki interface_counters
+      ansible.builtin.debug:
+        msg: "{{ sample_interfaces.stdout_lines | default(['brak próbek — Telegraf nie zebrał jeszcze danych']) }}"
+
+    - name: Pokaż ostatnie próbki BGP
+      ansible.builtin.shell:
+        cmd: "grep bgp_neighbors {{ playbook_dir }}/../telemetry/output/metrics.out | tail -3"
+      register: sample_bgp
+      changed_when: false
+      failed_when: false
+      when: metrics_file.stat.exists and metrics_file.stat.size > 0
+
+    - name: Próbki bgp_neighbors
+      ansible.builtin.debug:
+        msg: "{{ sample_bgp.stdout_lines | default(['brak próbek BGP']) }}"

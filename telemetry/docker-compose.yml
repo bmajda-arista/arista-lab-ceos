@@ -1,0 +1,31 @@
+# telemetry/docker-compose.yml
+# Uruchamia Telegraf jako kolektor telemetrii gNMI dla fabryku DC1.
+# Telegraf dołącza do istniejącej sieci custom_mgmt zarządzanej przez ContainerLab
+# — nie tworzy nowej sieci, lecz korzysta z już działającej (external: true).
+#
+# Wymaganie: lab ContainerLab musi być uruchomiony przed odpaleniem tego compose.
+# Uruchomienie: cd telemetry && docker compose up -d
+# Zatrzymanie:  cd telemetry && docker compose down
+
+services:
+  telegraf:
+    image: telegraf:1.33-alpine
+    container_name: telegraf-collector
+    hostname: telegraf-collector
+    restart: unless-stopped
+    env_file:
+      # Plik z sekretami — NIE commitować; patrz .env.example
+      - .env
+    volumes:
+      # konfiguracja Telegraf — tylko do odczytu
+      - ./telegraf.conf:/etc/telegraf/telegraf.conf:ro
+      # katalog wyjściowy dla outputs.file — próbki w formacie InfluxLine
+      - ./output:/var/lib/telegraf/output
+    networks:
+      - mgmt
+
+networks:
+  mgmt:
+    # Sieć zarządzana przez ContainerLab — nie tworzymy jej tutaj
+    external: true
+    name: custom_mgmt
